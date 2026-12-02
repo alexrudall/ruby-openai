@@ -61,7 +61,7 @@ module OpenAI
         f.request(:multipart) if multipart
         f.use MiddlewareErrors if @log_errors
         f.response :raise_error
-        f.response :json
+        f.response :json, content_type: /\bjson$/
       end
 
       @faraday_middleware&.call(connection)

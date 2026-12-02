@@ -281,4 +281,46 @@ RSpec.describe OpenAI::HTTP do
       end
     end
   end
+
+  describe "response JSON parsing" do
+    before do
+      VCR.turn_off!
+    end
+
+    after do
+      WebMock.reset!
+      VCR.turn_on!
+    end
+
+    it "configures JSON middleware with content_type filter" do
+      json_handler = OpenAI::Client.new.send(:conn).builder.handlers.find do |handler|
+        handler.name.include?("Json")
+      end
+
+      expect(json_handler).not_to be_nil
+      expect(json_handler.instance_variable_get(:@args)).to include(content_type: /\bjson$/)
+    end
+
+    it "does not raise Faraday::ParsingError for non-JSON HTML responses" do
+      WebMock.stub_request(:get, "https://api.openai.com/v1/models")
+             .to_return(
+               status: 200,
+               body: "<html><body>Cloudflare interstitial</body></html>",
+               headers: { "Content-Type" => "text/html" }
+             )
+
+      expect { OpenAI::Client.new.models.list }.not_to raise_error
+    end
+
+    it "parses JSON responses with charset parameters" do
+      WebMock.stub_request(:get, "https://api.openai.com/v1/models")
+             .to_return(
+               status: 200,
+               body: JSON.generate(object: "list", data: []),
+               headers: { "Content-Type" => "application/json; charset=utf-8" }
+             )
+
+      expect(OpenAI::Client.new.models.list).to eq("object" => "list", "data" => [])
+    end
+  end
 end
